@@ -11,7 +11,9 @@ const MAX_ROWS = 40
 const MAX_COLUMNS = 100
 const MAX_PICTURES = 6
 // Long edge of the copy sent to the terminal, in pixels.
-const MAX_PIXELS = 1400
+const MAX_PIXELS = 900
+// The engine refuses a tree holding more than 2 MiB of Image source, counted across all its Images.
+const TREE_BUDGET = 2_000_000
 
 type Size = { width: number; height: number }
 type Picture = { path: string; size: Size; columns: number; rows: number; png: string }
@@ -94,7 +96,7 @@ async function picture($: Engine, path: string, viewportColumns: number): Promis
   let result: Picture | null = null
   if (exitCode === 0) {
     const { base64 } = await $.fs.read(scratch, { as: 'bytes' })
-    if (base64.length <= (2 * 1024 * 1024 * 4) / 3) {
+    if (base64.length <= TREE_BUDGET) {
       result = { path, size, columns: box.columns, rows: box.rows, png: base64 }
     }
   }
@@ -111,7 +113,8 @@ async function picturesFor($: Engine, calls: readonly Call[], viewportColumns: n
       if (pictures.length >= MAX_PICTURES) return pictures
       try {
         const one = await picture($, path, viewportColumns)
-        if (one) pictures.push(one)
+        const used = pictures.reduce((sum, p) => sum + p.png.length, 0)
+        if (one && used + one.png.length <= TREE_BUDGET) pictures.push(one)
       } catch {
         // Unreadable, gone, or sips failed: draw the row alone.
       }
